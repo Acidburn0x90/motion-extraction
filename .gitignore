@@ -1,0 +1,59 @@
+# OS artifacts
+.DS_Store
+Thumbs.db
+desktop.ini
+*.directory
+
+# Editors & IDEs
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+*.bak
+
+# Node & JS
+node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+*.tsbuildinfo
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+.pytest_cache/
+
+# Build / Native / Temp
+dist/
+build/
+out/
+target/
+*.o
+*.so
+*.a
+*.wasm
+*.log
+*.tmp
+
+# Secrets & Environment
+.env
+.env.*
+*.key
+*.pem
+*.p12
+*credentials*.json
+
+# Knowledge Graph
+graphify-out/
+
+# Generated / Test Media
+*.mp4
+*.webm
+*.mkv
+*.mov
+*.avi

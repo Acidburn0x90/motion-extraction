@@ -1,0 +1,18 @@
+{
+  "name": "motion-extraction",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Real-time WebGL2 GPU and FFmpeg CLI recreation of Posy's motion extraction technique",
+  "bin": {
+    "motion-extract": "./bin/motion-extract",
+    "motion-serve": "./bin/motion-serve"
+  },
+  "scripts": {
+    "test": "node --test tests/*.test.mjs",
+    "serve": "node bin/motion-serve"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}

@@ -1,0 +1,261 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>motion-extract // archlinux-starlit-signal</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link
+    href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&family=Silkscreen:wght@400;700&display=swap"
+    rel="stylesheet"
+  >
+  <link rel="stylesheet" href="./src/styles.css">
+</head>
+<body>
+  <div class="wm-shell">
+    <!-- Top Waybar -->
+    <header class="waybar waybar-top" aria-label="Workspace and status bar">
+      <nav class="waybar-group waybar-workspaces" aria-label="Extraction modes">
+        <button class="ws-pill is-active" data-mode="classic" title="Classic 50% inverted blend [1]">
+          <span class="ws-dot" aria-hidden="true"></span>1:classic
+        </button>
+        <button class="ws-pill" data-mode="absdiff" title="Absolute difference OLED black [2]">
+          <span class="ws-dot" aria-hidden="true"></span>2:absdiff
+        </button>
+        <button class="ws-pill" data-mode="rgb-shift" title="RGB temporal channel shift [3]">
+          <span class="ws-dot" aria-hidden="true"></span>3:rgb-shift
+        </button>
+        <button class="ws-pill" data-mode="rgb-motion" title="RGB temporal difference [4]">
+          <span class="ws-dot" aria-hidden="true"></span>4:rgb-motion
+        </button>
+        <button class="ws-pill" data-mode="freeze" title="Compare against frozen reference [5]">
+          <span class="ws-dot" aria-hidden="true"></span>5:freeze
+        </button>
+      </nav>
+
+      <div class="waybar-group waybar-ident">
+        <span class="ident-host">archlinux-starlit-signal</span>
+        <span class="ident-sep">//</span>
+        <span class="ident-app">motion-extract</span>
+      </div>
+
+      <div class="waybar-group waybar-modules">
+        <span class="status-pill" id="pill-source">SYNTH:CAMO</span>
+        <span class="status-pill" id="pill-motion">Δ 0.0%</span>
+        <span class="status-pill is-live" id="pill-state">LIVE</span>
+      </div>
+    </header>
+
+    <!-- Main 0-Gap Tiled Workspace -->
+    <main class="wm-workspace">
+      <!-- Viewport Tile -->
+      <section class="tile tile-viewport" id="tile-viewport" aria-label="WebGL2 viewport">
+        <div class="tile-titlebar">
+          <span class="tile-title">webgl2 // viewport</span>
+          <span class="tile-meta" id="viewport-meta">960×540 · ring 0/32 · drag canvas to wipe</span>
+        </div>
+
+        <div class="viewport-stage" id="viewport-stage">
+          <div class="canvas-frame" id="canvas-frame">
+            <canvas id="viewport"></canvas>
+
+            <div class="wipe-overlay is-hidden" id="wipe-overlay" aria-hidden="true">
+              <div class="wipe-handle" id="wipe-handle">
+                <span class="wipe-tag" id="wipe-tag">RAW | EXT 50%</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="drop-overlay is-hidden" id="drop-overlay">
+            <div class="drop-box">
+              <div class="drop-title">INPUT // DROP VIDEO</div>
+              <div class="drop-sub">release .mp4 / .webm / .mov / .mkv to decode into ring buffer</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="transport-bar is-hidden" id="transport-bar">
+          <button class="btn-mini" id="btn-play-pause" type="button">PAUSE</button>
+          <span class="timecode" id="video-timecode">00:00.0 / 00:00.0</span>
+          <input
+            class="scrub-slider"
+            id="video-scrub"
+            type="range"
+            min="0"
+            max="1000"
+            value="0"
+            aria-label="Video timeline scrub"
+          >
+          <button class="btn-mini is-on" id="btn-loop" type="button" title="Toggle loop">LOOP</button>
+          <button class="btn-mini" id="btn-rate" type="button" title="Cycle playback rate">1.0x</button>
+        </div>
+      </section>
+
+      <!-- Control Sidebar Tile -->
+      <aside class="tile tile-sidebar" id="tile-sidebar" aria-label="Parameters and telemetry">
+        <div class="tile-titlebar">
+          <span class="tile-title">params // control</span>
+          <span class="tile-meta">posy-math</span>
+        </div>
+
+        <!-- 4-Cell Metric Row -->
+        <div class="metric-row" aria-label="Engine telemetry">
+          <div class="metric-cell">
+            <span class="metric-label">FPS</span>
+            <span class="metric-value" id="stat-fps">--</span>
+          </div>
+          <div class="metric-cell">
+            <span class="metric-label">FRAME MS</span>
+            <span class="metric-value" id="stat-framems">--</span>
+          </div>
+          <div class="metric-cell">
+            <span class="metric-label">DELTA-T</span>
+            <span class="metric-value" id="stat-deltat">--</span>
+          </div>
+          <div class="metric-cell">
+            <span class="metric-label">VRAM MB</span>
+            <span class="metric-value" id="stat-vram">--</span>
+          </div>
+        </div>
+
+        <div class="sidebar-scroll">
+          <!-- Source Selector -->
+          <div class="control-block">
+            <div class="block-header">
+              <span class="block-tag">input // source</span>
+              <span class="block-note" id="source-hint">camouflage grain</span>
+            </div>
+            <div class="pill-grid source-grid">
+              <button class="src-pill is-active" data-source="camo" type="button">SYNTH:CAMO</button>
+              <button class="src-pill" data-source="orbit" type="button">SYNTH:ORBIT</button>
+              <button class="src-pill" data-source="file" type="button">FILE</button>
+              <button class="src-pill" data-source="webcam" type="button">WEBCAM</button>
+              <button class="src-pill" data-source="screen" type="button">SCREEN</button>
+            </div>
+          </div>
+
+          <!-- Core Extraction Sliders -->
+          <div class="control-block">
+            <div class="block-header">
+              <span class="block-tag">temporal // shader</span>
+              <span class="block-note" id="mode-summary">50% inverted blend</span>
+            </div>
+
+            <label class="slider-row">
+              <div class="slider-head">
+                <span>Frame Delay</span>
+                <span class="slider-val" id="val-delay">4f</span>
+              </div>
+              <input id="ctrl-delay" type="range" min="1" max="60" step="1" value="4">
+            </label>
+
+            <label class="slider-row">
+              <div class="slider-head">
+                <span>Gain</span>
+                <span class="slider-val" id="val-gain">2.5x</span>
+              </div>
+              <input id="ctrl-gain" type="range" min="0.5" max="16" step="0.1" value="2.5">
+            </label>
+
+            <label class="slider-row">
+              <div class="slider-head">
+                <span>Threshold</span>
+                <span class="slider-val" id="val-threshold">0.000</span>
+              </div>
+              <input id="ctrl-threshold" type="range" min="0" max="0.25" step="0.005" value="0">
+            </label>
+
+            <label class="slider-row">
+              <div class="slider-head">
+                <span>Trail Decay</span>
+                <span class="slider-val" id="val-trail">0.00</span>
+              </div>
+              <input id="ctrl-trail" type="range" min="0" max="0.95" step="0.01" value="0">
+            </label>
+
+            <label class="slider-row">
+              <div class="slider-head">
+                <span>Split Wipe</span>
+                <span class="slider-val" id="val-wipe">0%</span>
+              </div>
+              <input id="ctrl-wipe" type="range" min="0" max="100" step="1" value="0">
+            </label>
+          </div>
+
+          <!-- Per-Channel RGB Temporal Delays -->
+          <div class="control-block is-hidden" id="rgb-delays-block">
+            <div class="block-header">
+              <span class="block-tag">rgb // channel-delay</span>
+              <span class="block-note">per-plane t-offset</span>
+            </div>
+
+            <label class="slider-row">
+              <div class="slider-head">
+                <span>R Delay</span>
+                <span class="slider-val" id="val-rdelay">2f</span>
+              </div>
+              <input id="ctrl-rdelay" type="range" min="0" max="60" step="1" value="2">
+            </label>
+
+            <label class="slider-row">
+              <div class="slider-head">
+                <span>G Delay</span>
+                <span class="slider-val" id="val-gdelay">6f</span>
+              </div>
+              <input id="ctrl-gdelay" type="range" min="0" max="60" step="1" value="6">
+            </label>
+
+            <label class="slider-row">
+              <div class="slider-head">
+                <span>B Delay</span>
+                <span class="slider-val" id="val-bdelay">10f</span>
+              </div>
+              <input id="ctrl-bdelay" type="range" min="0" max="60" step="1" value="10">
+            </label>
+          </div>
+
+          <!-- Toggles & Capture Actions -->
+          <div class="control-block">
+            <div class="block-header">
+              <span class="block-tag">actions // capture</span>
+              <span class="block-note">local gpu</span>
+            </div>
+            <div class="action-grid">
+              <button class="act-btn" id="btn-grayscale" type="button">LUMA [g]</button>
+              <button class="act-btn" id="btn-freeze" type="button">FREEZE [f]</button>
+              <button class="act-btn" id="btn-record" type="button">REC WEBM [r]</button>
+              <button class="act-btn" id="btn-snap" type="button">SNAP PNG [s]</button>
+            </div>
+          </div>
+        </div>
+
+        <footer class="sidebar-footer">
+          experimental gpu/cli sandbox recreating Posy's motion extraction.
+        </footer>
+      </aside>
+    </main>
+
+    <!-- Bottom Waybar -->
+    <footer class="waybar waybar-bottom" aria-label="Keyboard shortcuts and notifications">
+      <div class="waybar-group waybar-hints">
+        <span><kbd>1-5</kbd> mode</span>
+        <span><kbd>[</kbd><kbd>]</kbd> delay</span>
+        <span><kbd>Space</kbd> play</span>
+        <span><kbd>f</kbd> freeze</span>
+        <span><kbd>w</kbd> wipe</span>
+        <span><kbd>g</kbd> luma</span>
+        <span><kbd>s</kbd> snap</span>
+        <span><kbd>r</kbd> rec</span>
+        <span><kbd>o</kbd> open</span>
+      </div>
+      <div class="waybar-group waybar-msg" id="status-msg">ready · synthetic camo active</div>
+    </footer>
+  </div>
+
+  <input id="file-input" type="file" accept="video/*" hidden>
+  <video id="video-el" playsinline muted hidden></video>
+
+  <script type="module" src="./src/app.js"></script>
+</body>
+</html>

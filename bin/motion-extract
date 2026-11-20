@@ -1,0 +1,198 @@
+#!/usr/bin/env node
+
+import fs from 'node:fs';
+import path from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { parseArgs as nodeParseArgs } from 'node:util';
+import { FILTERGRAPH_MODES, buildFiltergraph } from '../src/filtergraph.js';
+
+const USAGE = `Usage: motion-extract -i <input> [options]
+
+Options:
+  -i, --input <path>        Input video file (required)
+  -o, --output <path>       Output video file (default: <input>-<mode>.mp4)
+  -m, --mode <mode>         Extraction mode: ${FILTERGRAPH_MODES.join('|')} (default: classic)
+  -d, --delay <int>         Frame delay >= 1 (default: 4)
+  -g, --gain <float>        Contrast/difference gain > 0 (default: 2.0)
+      --rgb-delays <r,g,b>  Per-channel delays for rgb-shift (default: 2,6,10)
+      --grayscale           Convert extracted output to grayscale
+      --dry-run             Print ffmpeg command to stdout without running
+  -h, --help                Show this help message
+`;
+
+function shellQuote(arg) {
+  if (/^[a-zA-Z0-9_./:=+-]+$/.test(arg)) {
+    return arg;
+  }
+  return `'${arg.replace(/'/g, `'\\''`)}'`;
+}
+
+function parseRgbDelays(raw) {
+  const parts = String(raw).split(',');
+  if (parts.length !== 3) {
+    throw new RangeError(`--rgb-delays must be 3 comma-separated integers, got "${raw}"`);
+  }
+  return parts.map((p) => {
+    const trimmed = p.trim();
+    if (!/^\d+$/.test(trimmed)) {
+      throw new RangeError(`--rgb-delays values must be integers >= 0, got "${raw}"`);
+    }
+    return Number(trimmed);
+  });
+}
+
+function parseCliArgs(argv) {
+  const { values } = nodeParseArgs({
+    args: argv,
+    strict: true,
+    allowPositionals: false,
+    options: {
+      input: { type: 'string', short: 'i' },
+      output: { type: 'string', short: 'o' },
+      mode: { type: 'string', short: 'm', default: 'classic' },
+      delay: { type: 'string', short: 'd', default: '4' },
+      gain: { type: 'string', short: 'g', default: '2.0' },
+      'rgb-delays': { type: 'string', default: '2,6,10' },
+      grayscale: { type: 'boolean', default: false },
+      'dry-run': { type: 'boolean', default: false },
+      help: { type: 'boolean', short: 'h', default: false },
+    },
+  });
+
+  if (values.help) {
+    return { help: true };
+  }
+
+  if (!/^-?\d+$/.test(values.delay.trim())) {
+    throw new RangeError(`--delay must be an integer >= 1, got "${values.delay}"`);
+  }
+  const gainNum = Number(values.gain);
+  if (!Number.isFinite(gainNum)) {
+    throw new RangeError(`--gain must be a finite number > 0, got "${values.gain}"`);
+  }
+
+  return {
+    help: false,
+    input: values.input ?? null,
+    output: values.output ?? null,
+    mode: values.mode,
+    delay: Number(values.delay),
+    gain: gainNum,
+    rgbDelays: parseRgbDelays(values['rgb-delays']),
+    grayscale: values.grayscale,
+    dryRun: values['dry-run'],
+  };
+}
+
+function defaultOutputPath(inputPath, mode) {
+  const parsed = path.parse(inputPath);
+  const ext = parsed.ext || '.mp4';
+  return path.join(parsed.dir, `${parsed.name}-${mode}${ext}`);
+}
+
+function buildFfmpegArgs(input, output, filtergraph) {
+  const ext = path.extname(output).toLowerCase();
+  const isImage = ext === '.png' || ext === '.jpg' || ext === '.jpeg' || ext === '.webp';
+  const isGif = ext === '.gif';
+  const args = [
+    '-hide_banner',
+    '-loglevel',
+    'error',
+    '-y',
+    '-i',
+    input,
+    '-filter_complex',
+    filtergraph,
+    '-map',
+    '[out]',
+  ];
+
+  if (isImage) {
+    if (!path.basename(output).includes('%')) {
+      args.push('-frames:v', '1');
+    }
+  } else if (!isGif) {
+    args.push('-map', '0:a?');
+    if (ext !== '.webm') {
+      args.push('-c:a', 'copy');
+    }
+    args.push('-pix_fmt', 'yuv420p');
+  }
+
+  args.push(output);
+  return args;
+}
+
+function main() {
+  let opts;
+  try {
+    opts = parseCliArgs(process.argv.slice(2));
+  } catch (err) {
+    process.stderr.write(`[motion-extract] ${err.message}\n`);
+    process.stderr.write(`Run with --help for usage.\n`);
+    process.exit(2);
+  }
+
+  if (opts.help) {
+    process.stdout.write(USAGE);
+    process.exit(0);
+  }
+
+  if (!opts.input) {
+    process.stderr.write(`[motion-extract] Missing required --input <path>\n`);
+    process.stderr.write(`Run with --help for usage.\n`);
+    process.exit(2);
+  }
+
+  let filtergraph;
+  try {
+    filtergraph = buildFiltergraph({
+      mode: opts.mode,
+      delay: opts.delay,
+      gain: opts.gain,
+      rgbDelays: opts.rgbDelays,
+      grayscale: opts.grayscale,
+    });
+  } catch (err) {
+    process.stderr.write(`[motion-extract] ${err.message}\n`);
+    process.exit(2);
+  }
+
+  const output = opts.output || defaultOutputPath(opts.input, opts.mode);
+  if (path.resolve(opts.input) === path.resolve(output)) {
+    process.stderr.write(`[motion-extract] Output path must differ from input path: ${output}\n`);
+    process.exit(2);
+  }
+
+  const ffmpegArgs = buildFfmpegArgs(opts.input, output, filtergraph);
+
+  if (opts.dryRun) {
+    process.stdout.write(`ffmpeg ${ffmpegArgs.map(shellQuote).join(' ')}\n`);
+    process.exit(0);
+  }
+
+  if (!fs.existsSync(opts.input)) {
+    process.stderr.write(`[motion-extract] Input file not found: ${opts.input}\n`);
+    process.exit(1);
+  }
+
+  process.stderr.write(
+    `[motion-extract] mode=${opts.mode} delay=${opts.delay} gain=${opts.gain} -> ${output}\n`
+  );
+
+  const res = spawnSync('ffmpeg', ffmpegArgs, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+  if (res.error) {
+    process.stderr.write(`[motion-extract] Failed to spawn ffmpeg: ${res.error.message}\n`);
+    process.exit(1);
+  }
+  if (res.stderr) {
+    process.stderr.write(res.stderr);
+  }
+  if (res.status !== 0) {
+    process.exit(res.status ?? 1);
+  }
+
+  process.stdout.write(`${output}\n`);
+}
+
+main();
